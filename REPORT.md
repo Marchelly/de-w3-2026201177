@@ -3,13 +3,13 @@
 **Tələbə:** Nurcan Hacıyeva  
 **Tələbə ID:** 2026201177  
 **Layihə:** Kinoteatr məlumatlarının analitik emalı  
-**Verilənlər bazası:** DuckDB
+**Verilənlər bazası:** DuckDB  
 
-## 1. Layihənin məqsədi
+## 1. Layihənin təsviri və biznes analizi
 
-Bu layihənin məqsədi kinoteatr sahəsinə aid məlumatların emalı, ölçü və fakt cədvəllərindən ibarət Star Schema modelinin qurulması, məlumatların verilənlər bazasına yüklənməsi və analitik SQL sorğularının hazırlanmasıdır.
+Bu layihədə kinoteatrın satış və bilet məlumatlarının analitik emalı üçün ulduz sxemi (Star Schema) qurulmuşdur. Sistem tamaşaçılar, filmlər, filiallar və bilet satışları haqqında məlumatları saxlayır. Məlumatlar vasitəsilə filiallar üzrə gəlirləri, aylıq satış dinamikasını və ən çox satılan filmləri təhlil etmək mümkündür. Həmçinin tamaşaçı məlumatlarının tarixçə dəyişiklikləri SCD Type 2 yanaşması ilə izlənilir.
 
-Layihədə tamaşaçılar, filmlər, filiallar, satış hadisələri və dəyişiklik tarixçəsi üzrə məlumatlardan istifadə edilmişdir.
+**Fakt cədvəlinin grain-i:** `fact_events` cədvəlində hər sətir bir bilet satış hadisəsini təmsil edir.
 
 ## 2. İstifadə olunan texnologiyalar
 
@@ -18,40 +18,43 @@ Layihədə tamaşaçılar, filmlər, filiallar, satış hadisələri və dəyiş
 - SQLAlchemy
 - Pandas
 - SQL
-- VS Code
-- PowerShell
+- Git və GitHub
 
-## 3. Məlumatların həcmi
+## 3. İlkin məlumatlar
 
-Layihədə istifadə olunan ilkin məlumatlar:
+Layihə üçün tələbə ID-sinə uyğun məlumat generatoru hazırlanmışdır.
 
 | Məlumat cədvəli | Sətir sayı |
 |---|---:|
-| raw_people | 800 |
-| raw_items | 300 |
-| raw_events | 25 000 |
-| raw_changes | 47 |
+| Tamaşaçılar (`people`) | 800 |
+| Filmlər (`items`) | 300 |
+| Satış hadisələri (`events`) | 25 000 |
+| Dəyişikliklər (`changes`) | 47 |
 
-## 4. Verilənlər bazasının strukturu
+Layihədə istifadə olunan filiallar:
 
-Layihədə Star Schema arxitekturası qurulmuşdur.
+- Nərimanov
+- Səbail
+- Yasamal
 
-**Ölçü cədvəlləri:**
-- `dim_date` – tarix məlumatları
-- `dim_person` – tamaşaçı məlumatları və dəyişiklik tarixçəsi
-- `dim_item` – film məlumatları
-- `dim_branch` – filial məlumatları
+İlkin CSV faylları Python və SQLAlchemy vasitəsilə DuckDB verilənlər bazasına yüklənmişdir.
+
+## 4. Ulduz sxemi və verilənlər bazası
+
+Analitik sorğular üçün bir fakt cədvəli və dörd ölçü cədvəli yaradılmışdır.
 
 **Fakt cədvəli:**
-- `fact_events` – satış hadisələri, bilet sayı və gəlir məlumatları
+- `fact_events`
 
-Cədvəllər arasında əsas və xarici açarlar vasitəsilə əlaqələr yaradılmışdır. Məlumatların düzgünlüyünü qorumaq üçün NOT NULL və CHECK məhdudiyyətlərindən istifadə edilmişdir.
+**Ölçü cədvəlləri:**
+- `dim_date`
+- `dim_person`
+- `dim_item`
+- `dim_branch`
 
-## 5. Transformasiya və yükləmə nəticələri
+Cədvəllərdə Primary Key və Foreign Key əlaqələri qurulmuşdur. Məlumatların düzgünlüyünü qorumaq üçün `NOT NULL`, `UNIQUE` və `CHECK` məhdudiyyətlərindən istifadə edilmişdir.
 
-İlkin CSV məlumatları Python və SQLAlchemy vasitəsilə verilənlər bazasına yüklənmiş, daha sonra ölçü və fakt cədvəlləri yaradılaraq doldurulmuşdur.
-
-Yükləmədən sonra əldə edilən nəticələr:
+### 4.1. Cədvəllərin sətir sayı
 
 | Cədvəl | Sətir sayı |
 |---|---:|
@@ -61,63 +64,133 @@ Yükləmədən sonra əldə edilən nəticələr:
 | dim_person | 847 |
 | fact_events | 25 000 |
 
-`dim_person` cədvəlində SCD Type 2 tətbiq edilmişdir. Nəticədə 800 ilkin tamaşaçı məlumatı 847 versiyaya çevrilmişdir.
+`dim_person` cədvəlində 800 unikal tamaşaçıya aid tarixçə versiyaları saxlanıldığı üçün sətir sayı 847 olmuşdur.
+
+## 5. SCD Type 2 tətbiqi
+
+Tamaşaçı məlumatlarında baş verən dəyişiklikləri tarixçə şəklində saxlamaq üçün SCD Type 2 tətbiq edilmişdir.
+
+Bu yanaşmada dəyişiklik baş verdikdə əvvəlki qeyd silinmir. Əvvəlki versiyanın `valid_to` tarixi yenilənir və `is_current` dəyəri FALSE edilir. Yeni məlumat isə ayrıca sətir kimi əlavə olunur və cari versiya kimi işarələnir.
+
+Beləliklə, tamaşaçıların əvvəlki və cari məlumatlarını müqayisə etmək mümkündür.
+
+Ən çox versiyaya malik tamaşaçıların müəyyən edilməsi üçün ayrıca SQL sorğusu hazırlanmışdır. Nəticədə `person_id = 230` olan tamaşaçının 2 versiyası olduğu müəyyən edilmişdir.
 
 ## 6. Analitik SQL sorğuları
 
-Layihədə aşağıdakı analitik sorğular hazırlanmış və uğurla icra edilmişdir:
+Layihə çərçivəsində altı əsas analitik sorğu hazırlanmış və yoxlanılmışdır.
 
-1. **Aylıq gəlir və satışların təhlili:** Filiallar üzrə aylıq satış hadisələrinin, bilet sayının və gəlirin hesablanması.
-2. **Ən çox satılan filmlər:** Hər ay üzrə ilk üç film `RANK()` pəncərə funksiyası ilə müəyyən edilmişdir.
-3. **Aylıq gəlir artımı:** Filiallar üzrə əvvəlki ayın gəliri `LAG()` funksiyası vasitəsilə müqayisə edilmiş və artım faizi hesablanmışdır.
-4. **İstifadə olunmayan filmlər:** LEFT JOIN əsasında Anti-Join sorğusu hazırlanmışdır. Nəticədə istifadə olunmayan film müəyyən edilməmişdir.
-5. **SCD Type 1 və SCD Type 2 müqayisəsi:** Tarixi və cari filial məlumatlarına əsasən gəlir fərqləri hesablanmışdır.
-6. **Sorğu performansının təhlili:** EXPLAIN ANALYZE vasitəsilə indeksdən əvvəlki və sonrakı icra planları müqayisə edilmişdir.
+### 6.1. Filiallar üzrə aylıq satış və gəlir
 
-### SCD müqayisəsinin nəticələri
+CTE istifadə edilərək filiallar üzrə aylıq satış hadisələrinin sayı və ümumi gəlir hesablanmışdır.
 
-| Filial | SCD2 gəliri | SCD1 gəliri | Fərq |
+Nəticədə 11 ay və 3 filial üzrə ümumilikdə 33 nəticə sətri əldə edilmişdir.
+
+### 6.2. Hər ay üzrə ən çox satılan ilk 3 film
+
+Hər ay üzrə filmlərin satış miqdarına əsasən sıralanması üçün `RANK()` pəncərə funksiyasından istifadə edilmişdir.
+
+`RANK()` seçilməsinin səbəbi eyni satış göstəricisinə malik filmlərin eyni reytinq almasını təmin etməkdir. Buna görə sərhəd mövqeyində bərabərlik olduqda nəticədə üçdən çox film görünə bilər.
+
+### 6.3. Filiallar üzrə aylıq gəlir artımı
+
+Aylıq gəlirin əvvəlki ayla müqayisəsi üçün `LAG()` funksiyasından istifadə edilmişdir.
+
+Gəlirin aylıq faiz dəyişməsi hesablanmışdır. İlk ay üçün əvvəlki ayın məlumatı olmadığından artım göstəricisi NULL olur.
+
+Nümunə nəticələr:
+- İyun ayında Nərimanov filialında gəlir artımı: 11.40%.
+- Sentyabr ayında Yasamal filialında gəlir azalması: 12.67%.
+
+### 6.4. Heç istifadə olunmamış filmlər
+
+Heç bir satış hadisəsində istifadə olunmayan filmləri tapmaq üçün `LEFT JOIN` və `IS NULL` yanaşmasından istifadə edilmişdir.
+
+Sorğunun nəticəsində istifadə olunmamış film tapılmamışdır. Beləliklə, 300 filmin hamısının ən azı bir satış hadisəsində iştirak etdiyi müəyyən edilmişdir.
+
+### 6.5. SCD Type 2 və SCD Type 1 müqayisəsi
+
+Filiallar üzrə gəlirlər SCD Type 2 tarixçə məlumatları və SCD Type 1 cari məlumatları əsasında müqayisə edilmişdir.
+
+| Filial | SCD Type 2 gəliri | SCD Type 1 gəliri | Fərq |
 |---|---:|---:|---:|
 | Nərimanov | 438848.80 | 442191.21 | 3342.41 |
 | Səbail | 421302.58 | 416720.80 | -4581.78 |
 | Yasamal | 415054.76 | 416294.13 | 1239.37 |
 
-Nəticələr göstərir ki, tamaşaçıların filial dəyişiklikləri gəlirin filiallar üzrə bölgüsünə təsir edir.
+Nəticələr göstərir ki, tarixçə məlumatları ilə yalnız cari məlumatlardan istifadə edilməklə hesablanan gəlirlər arasında fərqlər mövcuddur.
 
-## 7. İndeks və performans müqayisəsi
+### 6.6. Sorğuların performans analizi
 
-`fact_events` cədvəlində `person_key` sütunu üzrə indeks yaradılmışdır.
+`fact_events` cədvəlində `person_key` sütunu üzrə qruplaşdırma və filtr tətbiq edən sorğu `EXPLAIN ANALYZE` vasitəsilə yoxlanılmışdır.
 
-| Göstərici | İndekssiz | İndekslə |
+İndeks yaradılmadan və yaradıldıqdan sonra əldə edilən nəticələr:
+
+| Göstərici | İndeksdən əvvəl | İndeksdən sonra |
 |---|---:|---:|
-| İcra vaxtı | 0.0071 saniyə | 0.0031 saniyə |
+| İcra müddəti | 0.0071 saniyə | 0.0031 saniyə |
 
-İkinci ölçmədə sorğunun icra vaxtı azalmışdır. Lakin hər iki halda skan edilən Row Groups göstəricisi 0/1 olduğundan bu nəticə indeksin performansa təsirini qəti şəkildə sübut etmir.
+İndeks yaradıldıqdan sonra ölçülən icra müddəti azalmışdır. Lakin hər iki halda Row Groups Scanned göstəricisi eyni olduğundan bu fərqi indeksin qəti performans üstünlüyü kimi qiymətləndirmək olmaz. Ölçmə nəticələri sorğunun icra şəraitindən də asılı ola bilər.
 
-## 8. SQL Injection təhlükəsizlik testi
+## 7. SQL Injection təhlükəsizlik testi
 
-SQL Injection riskini nümayiş etdirmək üçün iki fərqli yanaşma yoxlanılmışdır:
+SQL Injection riskini nümayiş etdirmək üçün filial adı (`branch_name`) əsasında axtarış funksiyası hazırlanmışdır.
 
-- Birbaşa mətn birləşdirməsi ilə yaradılmış təhlükəli SQL sorğusu.
-- SQLAlchemy vasitəsilə parametrli və təhlükəsiz SQL sorğusu.
+İki yanaşma müqayisə edilmişdir:
 
-`100 OR 1=1` hücum nümunəsi təhlükəli sorğuda 847 sətir qaytarmış, parametrli sorğuda isə SQL kodu kimi icra edilməmişdir.
+- İstifadəçi girişinin birbaşa SQL sorğusuna əlavə edildiyi təhlükəli sorğu.
+- SQLAlchemy vasitəsilə parametrli və təhlükəsiz sorğu.
 
-Bu test parametrli sorğulardan istifadənin əhəmiyyətini göstərmişdir.
+Test nəticələri:
 
-## 9. SCD Type 2 üzrə əlavə təhlil
+| Test | Nəticə sayı |
+|---|---:|
+| Normal giriş – təhlükəli sorğu | 291 |
+| Hücum girişi – təhlükəli sorğu | 847 |
+| Normal giriş – parametrli sorğu | 291 |
+| Hücum girişi – parametrli sorğu | 0 |
 
-Ən çox versiyası olan tamaşaçını müəyyən etmək üçün əlavə SQL sorğusu hazırlanmışdır.
+`Nərimanov' OR '1'='1` hücum nümunəsi təhlükəli sorğuda bütün 847 versiyanı qaytarmışdır. Parametrli sorğuda isə bu giriş adi mətn kimi qəbul edilmiş və heç bir nəticə qaytarmamışdır.
 
-**Nəticə:**
-- Tamaşaçı ID: 230
-- Ad: tamaşaçı_230
-- Versiya sayı: 2
+Bu test parametrli sorğuların SQL Injection hücumlarından qorunmaq üçün əhəmiyyətini nümayiş etdirmişdir.
+
+## 8. Əlavə SQL imkanlarının yoxlanılması
+
+Tapşırıq çərçivəsində DuckDB-nin iki əlavə imkanı sınaqdan keçirilmişdir.
+
+### 8.1. QUALIFY
+
+`QUALIFY` sintaksisi `RANK()` pəncərə funksiyasının nəticəsinə birbaşa filtr tətbiq etmək üçün istifadə edilmişdir.
+
+Test zamanı iki versiyası olan bütün tamaşaçılar müəyyən edilmişdir. Bu sintaksis pəncərə funksiyalarının nəticələrini filtrləməyi asanlaşdırır.
+
+### 8.2. RANGE()
+
+DuckDB-nin `range()` funksiyası vasitəsilə tarix ardıcıllığı yaradılması yoxlanılmışdır.
+
+Test nəticəsində 1–5 yanvar 2026 tarixləri ardıcıllıqla yaradılmışdır. Bu funksiya tarix ölçüsü kimi cədvəllərin yaradılmasında faydalı ola bilər.
+
+## 9. Layihə faylları və sənədləşmə
+
+Layihədə aşağıdakı əsas fayl və qovluqlar yaradılmışdır:
+
+- `gen_w3.py` – məlumat generatoru.
+- `schema.sql` – verilənlər bazası sxemi.
+- `src/` – Python yükləmə, transformasiya və təhlükəsizlik kodları.
+- `queries/` – analitik SQL sorğuları.
+- `screenshots/` – layihənin icrasını təsdiqləyən ekran görüntüləri.
+- `DECISIONS.md` – layihə qərarları və alternativlərin izahı.
+- `AI_USAGE.md` – süni intellektdən istifadə haqqında məlumat.
+- `requirements.txt` – layihənin asılılıqları.
+
+Layihənin Git tarixçəsində mərhələləri əks etdirən mənalı commit-lər yaradılmışdır.
 
 ## 10. Nəticə
 
-Layihə çərçivəsində kinoteatr məlumatları əsasında analitik verilənlər bazası yaradılmış, Star Schema modeli qurulmuş, məlumatlar Python və SQLAlchemy vasitəsilə yüklənmişdir.
+Bu layihə çərçivəsində kinoteatr məlumatları üçün ulduz sxemi qurulmuş, DuckDB verilənlər bazası yaradılmış və Python/SQLAlchemy vasitəsilə məlumatların yüklənməsi və transformasiyası həyata keçirilmişdir.
 
-SCD Type 2, analitik SQL funksiyaları, SQL Injection təhlükəsizlik testi və indeks performansının müqayisəsi həyata keçirilmişdir.
+SCD Type 2 ilə tarixçə məlumatları saxlanılmış, altı analitik SQL sorğusu hazırlanmış və yoxlanılmışdır. Həmçinin indeks performansı təhlil edilmiş, SQL Injection riski nümayiş etdirilmiş və parametrli sorğularla təhlükəsiz yanaşma tətbiq olunmuşdur.
 
-Nəticədə məlumatların modelləşdirilməsi, emalı, analitik sorğuların hazırlanması və verilənlər bazasının təhlükəsiz istifadəsi üzrə praktiki biliklər əldə edilmişdir.
+Əlavə olaraq DuckDB-nin `QUALIFY` və `RANGE()` imkanları sınaqdan keçirilmişdir.
+
+Nəticədə layihə məlumatların analitik emalı, verilənlər bazasının modelləşdirilməsi, SQL sorğuları və məlumat təhlükəsizliyi üzrə praktiki biliklərin tətbiqinə imkan yaratmışdır.
