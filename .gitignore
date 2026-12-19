@@ -1,0 +1,19 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+
+# Virtual environment
+.venv/
+venv/
+
+# DuckDB database
+*.duckdb
+*.duckdb.wal
+
+# VS Code
+.vscode/
+
+# Operating system
+.DS_Store
+Thumbs.db
