@@ -1,12 +1,13 @@
+
 from sqlalchemy import text
 from database import engine
 
 
-def vulnerable_query(person_id):
+def vulnerable_query(branch_name):
     query = f"""
-        SELECT person_id, name
+        SELECT person_id, name, branch
         FROM dim_person
-        WHERE person_id = {person_id}
+        WHERE branch = '{branch_name}'
     """
 
     with engine.connect() as connection:
@@ -14,33 +15,29 @@ def vulnerable_query(person_id):
         return result.fetchall()
 
 
-def safe_query(person_id):
+def safe_query(branch_name):
     query = text("""
-        SELECT person_id, name
+        SELECT person_id, name, branch
         FROM dim_person
-        WHERE person_id = :person_id
+        WHERE branch = :branch_name
     """)
 
     with engine.connect() as connection:
         result = connection.execute(
             query,
-            {"person_id": person_id}
+            {"branch_name": branch_name}
         )
         return result.fetchall()
 
 
 if __name__ == "__main__":
-    normal_id = 100
-    attack_input = "100 OR 1=1"
+    normal_input = "Nərimanov"
+    attack_input = "Nərimanov' OR '1'='1"
 
     print("VULNERABLE QUERY:")
-    print("Normal result count:", len(vulnerable_query(normal_id)))
+    print("Normal result count:", len(vulnerable_query(normal_input)))
     print("Attack result count:", len(vulnerable_query(attack_input)))
 
     print("\nSAFE PARAMETERIZED QUERY:")
-    print("Normal result count:", len(safe_query(normal_id)))
-
-    try:
-        print("Attack result:", safe_query(attack_input))
-    except Exception as error:
-        print("Attack rejected:", error)
+    print("Normal result count:", len(safe_query(normal_input)))
+    print("Attack result count:", len(safe_query(attack_input)))
